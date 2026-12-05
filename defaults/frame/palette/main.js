@@ -1,3 +1,4 @@
+// Modified for Herdorca. See HERDORCA-CHANGES.md.
 // The frame's command palette: everything you can do, by name, with its key.
 // Places (spaces, tabs) stay in the picker. Fuzzy: your letters in
 // order, word starts and runs rank higher. Empty: recent first, then every
@@ -23,6 +24,9 @@ const GROUPS = ["Recent", "Tab", "Pane", "Space", "Layout", "Terminal", "Agent",
 
 // The palette's names for commands: [command, args, group, title, keywords].
 const NAMED = [
+  ["review.open", {}, "Tab", "Review changes…", "orca-diff git review"],
+  ["orca.import", {}, "Space", "Import Orca worktrees…", "orca workspace terminal migrate"],
+  ["orca.picker", {}, "Tab", "Open Orca tab…", "orca workspace worktree terminal"],
   ["tab.new", {}, "Tab", "New tab", "tab agent new task"],
   ["mod.open", { name: "picker" }, "Tab", "Go to space or tab…", "switch jump find"],
   ["tab.rename", {}, "Tab", "Rename tab", "tab"],
@@ -65,7 +69,7 @@ const NAMED = [
 
 // Commands that act on something you point at (ids, terminals): not for a list.
 const HIDDEN = new Set([
-  "space.move", "tab.move", "space.select", "tab.select", "pane.focus", "terminal.keep",
+  "orca.tabs", "orca.attach", "space.move", "tab.move", "space.select", "tab.select", "pane.focus", "terminal.keep",
   "terminal.park", "terminal.kill", "terminal.show", "agent.focus", "layout.set", "layout.toggle",
   "layout.show", "layout.hide", "layout.resize", "layout.select", "mod.open", "overlay.close",
   "tab.settle", "tab.unsettle",

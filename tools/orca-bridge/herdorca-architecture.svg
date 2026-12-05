@@ -1,0 +1,50 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1040 555" width="1040" height="555" role="img" aria-labelledby="title desc">
+  <title id="title">Herdorca 아키텍처</title>
+  <desc id="desc">Herdorca는 Herdr Desktop 기반 앱과 어댑터로 구성된다. 어댑터는 Herdr 터미널 연결 형식과 Orca RPC 사이를 변환한다. 기존 Orca Desktop도 동일한 Orca 터미널에 연결한다.</desc>
+  <defs>
+    <marker id="arrow" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M0 0 10 5 0 10z" fill="#657389"/>
+    </marker>
+    <style>
+      text {font-family:system-ui,-apple-system,'Apple SD Gothic Neo','Noto Sans KR',sans-serif;fill:#1e293b}
+      .title {font-size:32px;font-weight:720}.head {font-size:20px;font-weight:700}
+      .sub {font-size:15px;fill:#475569}.label {font-size:14px;fill:#475569}
+      .edge {fill:none;stroke:#657389;stroke-width:2;marker-end:url(#arrow)}
+    </style>
+  </defs>
+  <rect width="1040" height="555" fill="#f8fafc" rx="22"/>
+  <text class="title" x="42" y="62">Herdorca에서 Orca 세션을 여는 방식</text>
+  <text class="sub" x="42" y="93">두 앱이 같은 터미널에 연결됩니다. worktree와 실행 중인 프로세스는 Orca에 있습니다.</text>
+
+  <rect x="40" y="126" width="626" height="226" rx="20" fill="#eff4ff" stroke="#b6c7ef"/>
+  <text class="head" x="62" y="162">Herdorca</text>
+  <rect x="63" y="184" width="236" height="130" rx="13" fill="#fff" stroke="#acbff0"/>
+  <text class="head" x="81" y="220">Herdr Desktop 패치</text>
+  <text class="sub" x="81" y="252">탭 선택 · 일괄 가져오기</text>
+  <text class="sub" x="81" y="279">레이아웃과 연결 ID 저장</text>
+  <path class="edge" d="M305 253H404" marker-start="url(#arrow)"/>
+  <text class="label" x="353" y="237" text-anchor="middle">프레임</text>
+  <rect x="411" y="184" width="231" height="130" rx="13" fill="#fff" stroke="#acbff0"/>
+  <text class="head" x="430" y="220">Orca 어댑터</text>
+  <text class="sub" x="430" y="252">페어링 · 목록 조회</text>
+  <text class="sub" x="430" y="279">터미널 입출력 연결</text>
+
+  <path class="edge" d="M649 253H761" marker-start="url(#arrow)"/>
+  <text class="label" x="705" y="237" text-anchor="middle">Orca RPC</text>
+  <rect x="770" y="184" width="230" height="130" rx="13" fill="#edf8f1" stroke="#a6cdb5"/>
+  <text class="head" x="790" y="220">Orca 런타임</text>
+  <text class="sub" x="790" y="252">worktree · 터미널 탭</text>
+  <text class="sub" x="790" y="279">PTY · 셸 · Codex</text>
+
+  <path class="edge" d="M181 320V411" marker-start="url(#arrow)"/>
+  <text class="label" x="198" y="387">기존 연결</text>
+  <rect x="63" y="418" width="236" height="92" rx="13" fill="#fff" stroke="#cbd5e1"/>
+  <text class="head" x="81" y="454">herdr-core</text>
+  <text class="sub" x="81" y="484">Herdr 자체 터미널 관리</text>
+
+  <path class="edge" d="M885 320V411" marker-start="url(#arrow)"/>
+  <text class="label" x="902" y="387">기존 연결</text>
+  <rect x="770" y="418" width="230" height="92" rx="13" fill="#fff" stroke="#a6cdb5"/>
+  <text class="head" x="790" y="454">Orca Desktop</text>
+  <text class="sub" x="790" y="484">원본 앱에서 같은 탭 열기</text>
+</svg>

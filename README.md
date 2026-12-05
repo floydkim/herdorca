@@ -1,4 +1,32 @@
-# Herdr
+# Herdorca
+
+Herdorca is an unofficial macOS fork of [Herdr Desktop](https://github.com/herdrdev/herdr-app) that opens existing [Orca](https://github.com/stablyai/orca) worktrees and terminal sessions in Herdr.
+
+## Why Herdorca?
+
+Herdr already keeps terminals alive behind its desktop window and provides the `hc` CLI. Herdorca is for people who want to use that desktop UI while keeping an existing Orca workflow.
+
+- **Keep working in existing sessions.** Open an Orca tab in Herdorca and pick up the same running shell or agent. Both desktops can show the same terminal while connected to the same runtime.
+- **Bring over worktrees in one pass.** Run **Import Orca worktrees…** from the command palette. Running it again adds newly available tabs and keeps existing Herdorca layouts.
+- **Keep using the Orca CLI.** Agents running in Orca terminals can use their existing `orca` commands and automation from a Herdorca pane.
+- **Review changes in the app.** **Review changes…** opens [orca-diff](https://github.com/floydkim/orca-diff) in an internal macOS web view. Review feedback can still go to an Orca terminal as a draft or be submitted immediately. This requires an orca-diff checkout with `--url-only` and a built web frontend.
+
+## How it works
+
+```text
+Herdorca (patched Herdr Desktop) ── orca adapter ── Orca runtime ── shell / agent
+             └── herdr-core (Herdorca's own terminals)
+```
+
+Orca owns its worktrees and terminal processes. Herdorca stores its layout and the Orca tab IDs it needs to reconnect. The adapter translates Herdr terminal frames into Orca requests and streams. The Herdr Desktop patch adds the tab picker, import, and connection restore. Orca and herdr-core use upstream builds.
+
+For a matching local pairing, Herdorca can start the Orca runtime without opening an Orca window. A runtime owns its profile exclusively. To use Orca Desktop alongside a running headless instance, use a separate Desktop profile connected to that runtime.
+
+The current package targets **Apple Silicon macOS**. See the [build and setup guide](tools/orca-bridge/README.md), [architecture diagram](tools/orca-bridge/herdorca-architecture.svg), [upstream sync guide](tools/orca-bridge/herdorca-architecture-and-upstream.md), and [fork change notices](HERDORCA-CHANGES.md).
+
+## Upstream Herdr documentation
+
+The instructions below describe upstream Herdr and its installer.
 
 Herdr is a desktop app for terminals and coding agents. Keep work in spaces, see which agents need you, and leave terminals running when you close the window.
 

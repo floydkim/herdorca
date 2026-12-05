@@ -1,3 +1,4 @@
+# Modified for Herdorca. See HERDORCA-CHANGES.md.
 [workspace]
 members = ["crates/ghostty-sys", "crates/herdr-shell"]
 exclude = ["crates/herdr-shell/rquickjs-compat", "vendor/gpui-kit", "vendor/gpui-pre", "vendor/gpui-pre-wgpu", "vendor/gpui-pre-apple", "vendor/gpui-pre-linux", "vendor/gpui-pre-macos", "vendor/gpui-pre-windows", "vendor/quickjs-jit-runtime", "vendor/zed-xim", "vendor/xim-ctext"]
@@ -63,6 +64,7 @@ libc = "0.2"
 [target.'cfg(target_os = "macos")'.dependencies]
 gpui_macos = { package = "gpui-pre-macos", version = "=0.3.14", features = ["render-to-image"] }
 objc2 = "0.6"
+raw-window-handle = "0.6"
 objc2-app-kit = { version = "0.3.2", default-features = false, features = ["NSApplication", "NSDockTile", "NSResponder"] }
 objc2-foundation = { version = "0.3.2", default-features = false, features = ["NSString"] }
 
@@ -71,6 +73,9 @@ gpui_windows = { package = "gpui-pre-windows", version = "=0.3.14", features = [
 uds_windows = "1.2"
 raw-window-handle = "0.6"
 windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_UI_WindowsAndMessaging", "Win32_UI_Shell", "Win32_UI_Input_KeyboardAndMouse", "Win32_System_Console", "Win32_System_Com", "Win32_Media_Multimedia"] }
+
+[build-dependencies]
+cc = "1"
 
 [target.'cfg(windows)'.build-dependencies]
 winresource = "0.1"

@@ -1,0 +1,51 @@
+#!/bin/bash
+set -euo pipefail
+
+[[ $(uname -s) == Darwin ]] || { echo 'This packager requires macOS.' >&2; exit 1; }
+if [[ $# != 4 ]]; then
+    echo 'Usage: package-macos HERDR_APP_BINARY CORE_CHECKOUT NODE_INSTALLATION OUTPUT_APP' >&2
+    exit 2
+fi
+
+here="$(CDPATH='' cd -- "$(dirname -- "$0")" && pwd)"
+herdr="$1"
+core="$2"
+node="$3"
+app="$4"
+[[ ! -e "$app" && "$app" == *.app ]] || { echo 'Choose a new output path ending in .app.' >&2; exit 1; }
+bin="$app/Contents/MacOS"
+resources="$app/Contents/Resources"
+mkdir -p "$bin" "$resources/bridge"
+
+install -m 755 "$here/launch-macos" "$bin/Herdorca"
+install -m 755 "$herdr" "$bin/herdr-app"
+install -m 755 "$core/target/debug/herdr-core" "$bin/herdr-core"
+install -m 755 "$node/bin/node" "$bin/node"
+install -m 755 "$here/connect" "$resources/bridge/connect"
+cp "$here/bridge.cjs" "$resources/bridge/"
+cp "$here/ORCA-LICENSE" "$resources/Orca-LICENSE"
+cp "$here/../../LICENSE" "$resources/Herdr-LICENSE"
+cp "$core/LICENSE" "$resources/Herdr-Core-LICENSE"
+cp "$node/LICENSE" "$resources/Node-LICENSE"
+cp "$here/../../assets/icons/Herdr.icns" "$resources/Herdr.icns"
+cat > "$app/Contents/Info.plist" <<'PLIST'
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0"><dict>
+    <key>CFBundleExecutable</key><string>Herdorca</string>
+    <key>CFBundleIdentifier</key><string>dev.local.herdorca</string>
+    <key>CFBundleName</key><string>Herdorca</string>
+    <key>CFBundleDisplayName</key><string>Herdorca</string>
+    <key>CFBundleIconFile</key><string>Herdr.icns</string>
+    <key>CFBundlePackageType</key><string>APPL</string>
+    <key>CFBundleShortVersionString</key><string>0.1.20</string>
+    <key>CFBundleVersion</key><string>1</string>
+    <key>NSMicrophoneUsageDescription</key><string>Terminal programs in Herdorca can use the microphone.</string>
+    <key>NSCameraUsageDescription</key><string>Terminal programs in Herdorca can use the camera.</string>
+    <key>NSAppleEventsUsageDescription</key><string>Terminal programs in Herdorca can control other apps.</string>
+    <key>NSPrincipalClass</key><string>NSApplication</string>
+    <key>NSHighResolutionCapable</key><true/>
+</dict></plist>
+PLIST
+codesign --force --deep --sign - "$app"
+codesign --verify --deep --strict "$app"

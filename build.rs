@@ -1,3 +1,4 @@
+// Modified for Herdorca. See HERDORCA-CHANGES.md.
 //! Embeds the default mods (defaults/mods/**), the program icons
 //! (defaults/icons/*) and the frame's mods (defaults/frame/**) so Herdr can
 //! install them.
@@ -38,6 +39,12 @@ fn main() {
     embed(&base, "defaults/mods", "DEFAULT_MODS", "default_mods.rs");
     embed(&base, "defaults/icons", "DEFAULT_ICONS", "default_icons.rs");
     embed(&base, "defaults/frame", "FRAME_MODS", "frame_mods.rs");
+
+    if std::env::var("CARGO_CFG_TARGET_OS").as_deref() == Ok("macos") {
+        println!("cargo:rerun-if-changed=src/orca_review.m");
+        println!("cargo:rustc-link-lib=framework=WebKit");
+        cc::Build::new().file("src/orca_review.m").flag("-fobjc-arc").compile("orca_review");
+    }
 
     // Windows takes the window, taskbar and Start menu icon from the program file.
     #[cfg(windows)]

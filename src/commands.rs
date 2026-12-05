@@ -1,3 +1,4 @@
+// Modified for Herdorca. See HERDORCA-CHANGES.md.
 //! Every command the app runs, defined once. Keys, menus, mods and
 //! `herdr-app do` all run these; key checks, `herdr-app commands` and the docs come
 //! from this list. Mods' own commands are `<mod>.<command>`.
@@ -29,6 +30,11 @@ const fn cmd(name: &'static str, args: &'static [Arg], about: &'static str) -> C
 
 pub const COMMANDS: &[Command] = &[
     // What exists.
+    cmd("review.open", &[], "Open orca-diff for the selected worktree in a Herdorca tab."),
+    cmd("orca.import", &[], "Import Orca worktrees and attach their live terminal tabs without duplicates."),
+    cmd("orca.picker", &[], "Open the Orca worktree and terminal tab picker."),
+    cmd("orca.tabs", &[], "List live terminal tabs on the configured Orca host."),
+    cmd("orca.attach", &[opt("id")], "Open an Orca tab in its Herdr space. Omit id for the configured default."),
     cmd("space.new", &[opt("name"), opt("folder"), opt("tab"), opt("argv"), opt("task"), opt("machine"), opt("focus")],
         "Make a space: its name (default: none, so it's called after where its first terminal is), the folder its terminals start in (default: the focused terminal's), its first tab's name (default: none, so it's called by its number), optionally an agent (argv) and its first message (task), and the machine it lives on (`hc machine ls`; default the focused space's machine for keys and clicks, this computer for scripts; empty string: this computer; its terminals start in that machine's home unless folder). It is shown at once; focus false keeps the shown space and tab (with no space shown, the new space is shown)."),
     cmd("space.close", &[opt("id"), opt("confirmed")], "Close a space and end its terminals (asks first unless confirmed)."),

@@ -1,3 +1,4 @@
+// Modified for Herdorca. See HERDORCA-CHANGES.md.
 //! The window. The chrome (`layouts/<name>.json`) is a tree of the locked
 //! primitives; a `{ "tab": "active" }` block shows the selected
 //! tab's terminals as it arranges them. Every visible part that isn't a
@@ -443,6 +444,7 @@ struct Watched {
 
 pub struct AppWindow {
     core: Arc<Core>,
+    orca: Option<crate::orca_workspace::Workspace>,
     runtime: Option<Rc<ShellRuntime>>,
     restarting_mods: bool,
     load_recovery: Option<Instant>,
@@ -479,6 +481,8 @@ pub struct AppWindow {
     terms: HashMap<String, Term>,
     /// Mod copies by slot (block id, `<stack>#header`, or `overlay:<id>`).
     copies: HashMap<String, Copy>,
+    #[cfg(target_os = "macos")]
+    reviews: HashMap<String, Rc<crate::orca_review::Browser>>,
     overlays: Vec<Overlay>,
     toast_scroll: ScrollHandle,
     folders: BTreeMap<String, Found>,
@@ -591,6 +595,7 @@ impl AppWindow {
         let seen = std::fs::read_to_string(file("seen.json")).ok().and_then(|s| serde_json::from_str(&s).ok()).unwrap_or_default();
         let mut w = AppWindow {
             core,
+            orca: crate::orca_workspace::Workspace::load(),
             runtime,
             restarting_mods: false,
             load_recovery: None,
@@ -616,6 +621,8 @@ impl AppWindow {
             model: Model::default(),
             terms: HashMap::new(),
             copies: HashMap::new(),
+            #[cfg(target_os = "macos")]
+            reviews: HashMap::new(),
             overlays: Vec::new(),
             toast_scroll: ScrollHandle::new(),
             folders: mods::scan(&BTreeMap::new()),
@@ -911,6 +918,25 @@ impl AppWindow {
                 }
             }
         }));
+        if let Some(orca) = &w.orca {
+            let core = orca.catalog_core.clone();
+            w._tasks.push(cx.spawn_in(window, async move |this, cx| loop {
+                let core = core.clone();
+                let catalog: Option<crate::orca_workspace::Catalog> = cx.background_executor().spawn(async move {
+                    core.call_timeout("orca.catalog", json!({}), Duration::from_secs(7)).ok()
+                        .and_then(|value| serde_json::from_value(value).ok())
+                }).await;
+                if this.update_in(cx, |this, _, cx| {
+                    if let Some(orca) = this.orca.as_mut()
+                        && orca.catalog != catalog
+                    {
+                        orca.catalog = catalog;
+                        this.publish_model(cx);
+                    }
+                }).is_err() { break; }
+                cx.background_executor().timer(Duration::from_secs(3)).await;
+            }));
+        }
         Self::note_core(&w.core);
         w.sync(window, cx);
         w.restore_focus(window, cx);
@@ -1004,7 +1030,9 @@ impl AppWindow {
         self.core = core.clone();
         self.publish(cx);
         for t in self.terms.values() {
-            t.view.update(cx, |v, cx| v.reattach(core.clone(), cx));
+            if !crate::orca_workspace::is_address(&t.address) {
+                t.view.update(cx, |v, cx| v.reattach(core.clone(), cx));
+            }
         }
         cx.notify();
     }
@@ -1777,7 +1805,14 @@ impl AppWindow {
             let rec = self.live.get(&address);
             let dim = |k: &str, d: u64| rec.and_then(|r| r.get(k)).and_then(Value::as_u64).unwrap_or(d) as u16;
             let size_hint = (dim("cols", 120), dim("rows", 40));
-            let view = cx.new(|cx| TerminalView::attach(self.core.clone(), address.clone(), size_hint, cx));
+            let core = if crate::orca_workspace::is_address(&address) {
+                let Some(data) = self.model.tab_of(&id).and_then(|tab| tab.rest.get("orca")) else { continue };
+                let Some(core) = self.orca.as_ref().and_then(|orca| orca.view_core(&address, data)) else { continue };
+                core
+            } else {
+                self.core.clone()
+            };
+            let view = cx.new(|cx| TerminalView::attach(core, address.clone(), size_hint, cx));
             self.tell_term(&view, &address, cx);
             mods::track_pane_view(id.clone(), &view);
             let (block, addr) = (id.clone(), address.clone());
@@ -1989,7 +2024,7 @@ impl AppWindow {
     }
 
     fn shown_terminal_view(&self, address: &str, window: &Window, cx: &App) -> Result<Entity<TerminalView>, String> {
-        if !self.live.contains_key(address) {
+        if !crate::orca_workspace::is_address(address) && !self.live.contains_key(address) {
             return Err(format!("no running terminal {address:?}"));
         }
 
@@ -2164,9 +2199,13 @@ impl AppWindow {
                     }
                     let Some(addr) = p.terminal() else { continue };
                     let a = m.agents.get(addr);
-                    let title = self.terms.get(&p.id).map(|t| t.view.read(cx).title.clone()).or_else(|| {
-                        self.live.get(addr).and_then(|r| r.get("title")).and_then(Value::as_str).map(str::to_owned)
-                    });
+                    let title = if crate::orca_workspace::is_address(addr) {
+                        ctx.rest.get("orca").and_then(|data| self.orca.as_ref()?.title(data))
+                    } else {
+                        self.terms.get(&p.id).map(|t| t.view.read(cx).title.clone()).or_else(|| {
+                            self.live.get(addr).and_then(|r| r.get("title")).and_then(Value::as_str).map(str::to_owned)
+                        })
+                    };
                     panes.push(json!({
                         "pane": p.id, "terminal": addr, "tab": ctx.id, "title": title.clone().unwrap_or_default(), "name": p.title,
                         "cwd": self.cwds.get(addr), "branch": m.folder_info.get(addr).and_then(|f| f.branch.clone()),
@@ -2631,7 +2670,7 @@ impl AppWindow {
             return false;
         }
         let missing = self.model.tabs().flat_map(|c| c.root.terminals()).chain(self.chrome.terminals())
-            .filter_map(|n| n.terminal().filter(|a| !self.live.contains_key(*a) && !self.just_born(a)).map(|a| (n.id.clone(), a.to_owned())))
+            .filter_map(|n| n.terminal().filter(|a| !crate::orca_workspace::is_address(a) && !self.live.contains_key(*a) && !self.just_born(a)).map(|a| (n.id.clone(), a.to_owned())))
             .collect::<Vec<_>>();
         if !missing.is_empty() && !self.checking_closed {
             self.check_closed(missing, window, cx);
@@ -3176,7 +3215,8 @@ impl AppWindow {
         self.kill(doomed, cx);
     }
 
-    fn kill(&mut self, addresses: Vec<String>, cx: &mut Context<Self>) {
+    fn kill(&mut self, mut addresses: Vec<String>, cx: &mut Context<Self>) {
+        addresses.retain(|address| !crate::orca_workspace::is_address(address));
         self.closing_terminals.extend(addresses.iter().cloned().map(|a| (a, false)));
         // Off the UI thread: a kill waits for the program to go, and for slow machines.
         let core = self.core.clone();
@@ -3382,10 +3422,116 @@ impl AppWindow {
         self.open_overlay("rename".into(), spec, window, cx);
     }
 
+    #[cfg(target_os = "macos")]
+    fn open_orca_review(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        use crate::orca_review::{self, MOD};
+        let Some(space) = self.model.active_space() else {
+            return self.fail("Select the worktree to review first");
+        };
+        let id = space.id.clone();
+        let folder = space.folder.clone();
+        if let Err(error) = self.require_document(space.machine.as_deref()) {
+            return self.fail(error);
+        }
+        if space.machine.is_some() || !std::path::Path::new(&folder).is_dir() {
+            return self.fail("orca-diff requires a worktree on this Mac");
+        }
+        if let Some(tab) = space.tabs.iter().find(|tab|
+            matches!(tab.root.content(), Some(Content::Mod { name, .. }) if name == MOD)
+            && self.reviews.contains_key(&tab.root.id))
+        {
+            let id = tab.id.clone();
+            self.model.select_tab(&id);
+            return;
+        }
+        cx.spawn_in(window, async move |this, cx| {
+            let url = cx.background_executor().spawn(async move {
+                orca_review::review_url(std::path::Path::new(&folder))
+            }).await;
+            this.update_in(cx, |this, window, cx| {
+                let Some(space) = this.model.space(&id) else { return };
+                let existing = space.tabs.iter().find(|tab|
+                    matches!(tab.root.content(), Some(Content::Mod { name, .. }) if name == MOD))
+                    .map(|tab| (tab.id.clone(), tab.root.id.clone()));
+                if let Some((tab, pane)) = &existing
+                    && this.reviews.contains_key(pane)
+                {
+                    this.model.select_tab(tab);
+                    this.flush_documents(false, window, cx);
+                    return;
+                }
+                let browser = match url.and_then(|url| orca_review::Browser::new(&url)) {
+                    Ok(browser) => browser,
+                    Err(error) => return this.command_error("Review changes", &error, window, cx),
+                };
+                let pane = if let Some((tab, pane)) = existing {
+                    this.model.select_tab(&tab);
+                    pane
+                } else {
+                    let (tab, pane) = (this.model.fresh_id("tb"), this.model.fresh_id("p"));
+                    let content = Content::Mod { name: MOD.into(), props: Value::Null };
+                    this.add_new_tab(&id, Tab::with_pane(&tab, "Review changes", Node::block(pane.clone(), content)), true);
+                    pane
+                };
+                this.reviews.insert(pane, Rc::new(browser));
+                this.flush_documents(false, window, cx);
+                cx.notify();
+            }).ok();
+        }).detach();
+    }
+
     fn dispatch(&mut self, name: &str, a: &Value, person: bool, window: &mut Window, cx: &mut Context<Self>) {
         let active_ctx = self.model.active_tab().map(|c| c.id.clone());
         match name {
+            "review.open" => {
+                #[cfg(target_os = "macos")]
+                self.open_orca_review(window, cx);
+                #[cfg(not(target_os = "macos"))]
+                self.fail("The orca-diff web view is available on macOS");
+            }
             // ---- spaces
+            "orca.picker" => {
+                let Some(orca) = &self.orca else { return self.fail("Orca host is not configured") };
+                let spec = json!({
+                    "mod": "orca-picker", "kind": "popup", "at": "top", "offset": 60,
+                    "width": 580, "height": 0.60, "props": { "tabs": orca.catalog.as_ref().map(|catalog| &catalog.tabs) }
+                });
+                self.open_overlay("orca-picker".into(), spec, window, cx);
+                return;
+            }
+            "orca.tabs" => {
+                let Some(orca) = &self.orca else { return self.fail("Orca workspace is not configured") };
+                let Some(catalog) = &orca.catalog else { return self.fail("Orca tab list is unavailable") };
+                self.reply = Some(json!({ "tabs": catalog.tabs }));
+            }
+            "orca.attach" => {
+                let Some(orca) = &self.orca else { return self.fail("Orca workspace is not configured") };
+                if let Err(error) = self.require_document(None) { return self.fail(error); }
+                match orca.attach(&mut self.model, Self::arg(a, "id")) {
+                    Ok(pane) => {
+                        let tab = self.model.tab_of(&pane).map(|tab| &tab.id);
+                        let space = self.model.space_of(&pane).map(|space| &space.id);
+                        self.reply = Some(json!({ "space": space, "tab": tab, "pane": pane }));
+                    }
+                    Err(error) => self.fail(error),
+                }
+            }
+            "orca.import" => {
+                let Some(orca) = &self.orca else { return self.fail("Orca host is not configured") };
+                if let Err(error) = self.require_document(None) { return self.fail(error); }
+                match orca.import(&mut self.model) {
+                    Ok(result) => {
+                        if person {
+                            let body = format!("{} spaces and {} tabs added. {} already open, {} unavailable.",
+                                result.worktrees_added, result.tabs_added, result.tabs_existing, result.tabs_unavailable);
+                            let spec = json!({"kind":"toast", "notification":{"title":"Orca import complete","body":body,"level":"success"}});
+                            self.open_overlay(mods::new_overlay_id(), spec, window, cx);
+                        }
+                        self.reply = Some(json!(result));
+                    }
+                    Err(error) => self.fail(error),
+                }
+            }
             "space.new" => {
                 let Some(focus) = Self::focus(a) else { return self.fail("space.new focus is true or false") };
                 let name = Self::arg(a, "name").unwrap_or_default();
@@ -4431,7 +4577,7 @@ impl AppWindow {
             Request::Run { name, args } => self.run(&name, args, window, cx),
             Request::OpenOverlay { id, spec } => self.open_overlay(id, spec, window, cx),
             Request::CloseOverlay { id } => self.close_overlay(&id, window, cx),
-            Request::SetWindowTitle(title) => window.set_window_title(title.as_deref().unwrap_or("Herdr")),
+            Request::SetWindowTitle(title) => window.set_window_title(title.as_deref().unwrap_or("Herdorca")),
             Request::SetBadge(text) => crate::badge::set(text.as_deref()),
             Request::Refresh => self.refresh_mods(cx),
             Request::Control { cmd, reply } => {
@@ -5096,6 +5242,22 @@ impl AppWindow {
                 }
                 None => div().into_any_element(),
             },
+            #[cfg(target_os = "macos")]
+            Content::Mod { name, .. } if name == crate::orca_review::MOD => {
+                if let Some(browser) = self.reviews.get(&n.id).cloned() {
+                    if self.overlays.iter().any(|overlay| overlay.kind != OverlayKind::Toast) {
+                        return div().size_full().into_any_element();
+                    }
+                    canvas(|_, _, _| (), move |bounds, _, window, _| {
+                        browser.show(bounds, window);
+                    }).size_full().into_any_element()
+                } else {
+                    div().size_full().flex().items_center().justify_center()
+                        .child(div().id("review-reopen").cursor_pointer().child("Open orca-diff")
+                            .on_click(cx.listener(|this, _, window, cx| this.open_orca_review(window, cx))))
+                        .into_any_element()
+                }
+            }
             Content::Mod { .. } => self.render_slot(&n.id, cx),
             Content::Agent { .. } => match self.shown_agent() {
                 Some(addr) => match self.agent_view(&n.id, &addr) {
@@ -6135,6 +6297,13 @@ fn shadow(el: Div, s: Option<&str>) -> Div {
 
 impl Render for AppWindow {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        #[cfg(target_os = "macos")]
+        {
+            self.reviews.retain(|pane, _| self.model.tab_of(pane).is_some());
+            for browser in self.reviews.values() {
+                browser.hide();
+            }
+        }
         crate::bench::count(&crate::bench::WINDOW);
         let _timed = crate::bench::timed(&crate::bench::WINDOW_US);
         crate::bench::frame_start();
@@ -8236,6 +8405,61 @@ export default class TestSettings extends Settings {
     }
 
     #[test]
+    fn orca_picker_accepts_click_and_filtered_enter() {
+        in_own_process("orca_picker_input");
+    }
+
+    #[gpui::test]
+    fn orca_picker_input(cx: &mut gpui::TestAppContext) {
+        use serde_json::json;
+        if !running_alone("orca_picker_input") { return; }
+        cx.update(gpui_base::init);
+        let (view, cx) = open_window(cx, "orca-picker", include_str!("../defaults/mods/orca-picker/main.js"), json!({
+            "id": "root", "type": "block", "content": { "tab": "active" }
+        }));
+        cx.simulate_resize(gpui::size(gpui::px(1000.0), gpui::px(600.0)));
+        view.update_in(cx, |this, window, cx| {
+            let binding = serde_json::from_value(json!({
+                "host": "qa", "worktree": "alpha", "tab": "tab-alpha",
+                "terminal": "term_alpha", "title": "Alpha terminal", "folder": "/tmp",
+                "worktree_name": "alpha"
+            })).unwrap();
+            let tabs = serde_json::from_value(json!([
+                { "worktree": "alpha", "tab": "tab-alpha", "terminal": "term_alpha",
+                  "title": "Alpha terminal", "folder": "/tmp", "worktree_name": "alpha" },
+                { "worktree": "beta", "tab": "tab-beta", "terminal": "term_beta",
+                  "title": "Beta terminal", "folder": "/tmp", "worktree_name": "beta" }
+            ])).unwrap();
+            this.orca = Some(crate::orca_workspace::Workspace::test_catalog(binding, tabs));
+            this.documents.entry(String::new()).or_default().available = true;
+            this.dispatch("orca.picker", &json!({}), true, window, cx);
+        });
+        cx.run_until_parked();
+        cx.update(|window, cx| window.draw(cx).clear(cx));
+        let item = gpui::point(gpui::px(500.0), gpui::px(135.0));
+        cx.simulate_mouse_move(item, None, Default::default());
+        cx.simulate_click(item, Default::default());
+        cx.run_until_parked();
+        view.update_in(cx, |this, window, cx| {
+            let tab = this.model.active_tab().expect("clicked Orca terminal opens a tab");
+            assert_eq!(tab.rest["orca"]["tab"], "tab-alpha");
+            assert!(this.overlays.iter().all(|overlay| overlay.id != "orca-picker"));
+            this.dispatch("orca.picker", &json!({}), true, window, cx);
+        });
+        cx.run_until_parked();
+        cx.update(|window, cx| window.draw(cx).clear(cx));
+        cx.simulate_input("beta");
+        cx.run_until_parked();
+        cx.simulate_keystrokes("enter");
+        cx.run_until_parked();
+        view.update_in(cx, |this, _, _| {
+            let tab = this.model.active_tab().expect("Enter opens the filtered Orca terminal");
+            assert_eq!(tab.rest["orca"]["tab"], "tab-beta");
+            assert!(this.overlays.iter().all(|overlay| overlay.id != "orca-picker"));
+        });
+    }
+
+    #[test]
     fn panes_resize_from_the_keyboard() {
         in_own_process("pane_resize_checks_direction");
     }
@@ -9061,7 +9285,7 @@ export default class Probe extends View {
             cx.window_title()
         };
         assert_eq!(title(json!("acorn"), cx).as_deref(), Some("acorn"));
-        assert_eq!(title(json!(null), cx).as_deref(), Some("Herdr"));
+        assert_eq!(title(json!(null), cx).as_deref(), Some("Herdorca"));
     }
 
     include!("window/pane_size_tests.rs");

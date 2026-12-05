@@ -1,0 +1,33 @@
+#!/bin/bash
+set -euo pipefail
+
+bin="$(CDPATH='' cd -- "$(dirname -- "$0")" && pwd)"
+resources="$bin/../Resources"
+export HERDR_APP_HOME="${HERDR_APP_HOME:-$HOME/.config/herdr-orca}"
+export HC_SESSION="${HC_SESSION:-herdr-orca}"
+export HERDR_CORE_DIRS="$bin"
+export HERDR_ORCA_NODE="$bin/node"
+export HERDR_ORCA_BRIDGE="$resources/bridge/connect"
+
+if [[ ${1:-} == configure ]]; then
+    if [[ -t 0 ]]; then
+        printf 'Paste an Orca desktop pairing link and press Return: ' >&2
+        IFS= read -rs pairing_link
+        printf '\n' >&2
+        printf '%s\n' "$pairing_link" | "$HERDR_ORCA_BRIDGE" configure
+    else
+        exec "$HERDR_ORCA_BRIDGE" configure
+    fi
+    exit
+fi
+
+if [[ $# == 0 && ! -f "$HERDR_APP_HOME/orca-workspace.json" ]]; then
+    /usr/bin/osascript -e 'display alert "Connect Herdorca" message "Run Contents/MacOS/Herdorca configure from Terminal and paste a desktop pairing link from Orca. Then open this app again."'
+    exit 0
+fi
+if [[ $# == 0 ]]; then
+    if ! "$HERDR_ORCA_BRIDGE" ensure-runtime; then
+        /usr/bin/osascript -e 'display alert "Orca backend unavailable" message "Herdorca will open. See orca-backend.log in ~/.config/herdr-orca for startup details."'
+    fi
+fi
+exec "$bin/herdr-app" "$@"

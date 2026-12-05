@@ -1,3 +1,4 @@
+<!-- Modified for Herdorca. See HERDORCA-CHANGES.md. -->
 # Herdr app
 
 <!-- Written by the Herdr app on every start. Edits here are overwritten. -->
@@ -763,6 +764,8 @@ shortcuts must then be added by hand.
   Each terminal keeps its own query, and reopening selects it so typing replaces it. Search covers the screen and scrollback without replacing text selection.
 
 ## Commands
+
+- Herdorca: `orca.picker` opens the Orca tab chooser, `orca.tabs` lists available Orca terminals, `orca.attach {id?}` opens one, and `orca.import` imports worktrees and available tabs. `review.open` opens orca-diff for the selected local workspace on macOS.
 
 The one way to change anything; keys, mods (`run(name, args)`), menus and
 you use the same list. `herdr-app commands` prints every one with its arguments

@@ -1,0 +1,5 @@
+#!/bin/sh
+set -eu
+
+bridge_dir="$(CDPATH='' cd -- "$(dirname -- "$0")" && pwd)"
+exec "${HERDR_ORCA_NODE:-node}" "$bridge_dir/bridge.cjs" "$@"

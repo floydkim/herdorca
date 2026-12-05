@@ -1,3 +1,4 @@
+// Modified for Herdorca. See HERDORCA-CHANGES.md.
 //! The app's shared world, the same for every layout: spaces, each with
 //! tabs (named pieces of work), each tab holding its terminals and
 //! how they're split. Plus which pane has focus and agent attention (done vs
@@ -288,18 +289,22 @@ impl Model {
     }
 
     pub fn add_space(&mut self, id: &str, name: &str, folder: &str, ctx: Tab) {
-        self.insert_space(id, name, folder, ctx, true);
+        self.insert_space(id, name, folder, Some(ctx), true);
     }
 
     /// Adds a space without showing it; with no space shown yet, it is shown.
     pub fn add_space_unshown(&mut self, id: &str, name: &str, folder: &str, ctx: Tab) {
-        self.insert_space(id, name, folder, ctx, false);
+        self.insert_space(id, name, folder, Some(ctx), false);
     }
 
-    fn insert_space(&mut self, id: &str, name: &str, folder: &str, ctx: Tab, show: bool) {
+    pub(crate) fn add_empty_space(&mut self, id: &str, name: &str, folder: &str) {
+        self.insert_space(id, name, folder, None, false);
+    }
+
+    fn insert_space(&mut self, id: &str, name: &str, folder: &str, ctx: Option<Tab>, show: bool) {
         let show = show || self.active_index().is_none();
-        let active = Some(ctx.id.clone());
-        self.spaces.push(Space { id: id.to_owned(), name: name.to_owned(), folder: folder.to_owned(), machine: None, tabs: vec![ctx], active, rest: Default::default() });
+        let active = ctx.as_ref().map(|tab| tab.id.clone());
+        self.spaces.push(Space { id: id.to_owned(), name: name.to_owned(), folder: folder.to_owned(), machine: None, tabs: ctx.into_iter().collect(), active, rest: Default::default() });
         self.recent.retain(|r| r.name != name);
         if show {
             self.active = Some(id.to_owned());

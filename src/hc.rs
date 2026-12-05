@@ -1,3 +1,4 @@
+// Modified for Herdorca. See HERDORCA-CHANGES.md.
 //! One framed connection to herdr-core through `hc connect`: JSON-RPC on
 //! channel 0, terminal byte streams on their own channels.
 
@@ -364,7 +365,11 @@ fn read_hello(stdin: &mut impl Write, stdout: &mut impl BufRead) -> Result<Value
 impl Core {
     /// Connects to the user's core (starting it if needed) and switches to framed mode.
     pub fn connect() -> Result<Arc<Core>> {
-        let mut child = crate::core_bin::command()
+        Self::connect_command(crate::core_bin::command())
+    }
+
+    pub(crate) fn connect_command(mut command: std::process::Command) -> Result<Arc<Core>> {
+        let mut child = command
             .arg("connect")
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
